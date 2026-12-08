@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BohnenWerk GmbH · Vertriebs-Dashboard</title>
+<style>
+  :root{--ink:#1F1712;--ink2:#4A3B31;--brand:#6B3E26;--line:#EADFD6;--wash:#FAF6F2;--err:#B42318}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#fff;color:var(--ink2);line-height:1.5}
+  .w{max-width:960px;margin:0 auto;padding:24px 16px 48px}
+  .top{display:flex;align-items:center;gap:10px;font-weight:800;color:var(--ink)}
+  .logo{width:34px;height:34px;border-radius:10px;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;font-size:18px}
+  h1{font-size:clamp(1.6rem,5vw,2.4rem);color:var(--ink);margin:28px 0 4px}
+  .stand{font-size:.95rem;color:#7A6A5E;margin-bottom:22px}
+  .k{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:30px}
+  .kk{border:1px solid var(--line);border-radius:16px;padding:18px;background:var(--wash)}
+  .kk .l{font-size:.9rem;font-weight:600}
+  .kk .v{font-size:2rem;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums;margin-top:4px}
+  h2{font-size:1.1rem;color:var(--ink);margin-bottom:12px}
+  .row{margin-bottom:14px}
+  .row .h{display:flex;justify-content:space-between;gap:10px;font-size:.95rem;margin-bottom:4px}
+  .row .h b{color:var(--ink)}
+  .row .h span{font-variant-numeric:tabular-nums}
+  .bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--brand);border-radius:6px}
+  .msg{border:1px solid var(--err);color:var(--err);border-radius:12px;padding:16px;background:#FEF3F2}
+  @media(max-width:640px){.k{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="w">
+  <div class="top"><span class="logo">☕</span>BohnenWerk GmbH</div>
+  <h1>Vertriebs-Dashboard</h1>
+  <p class="stand" id="stand">Stand der Daten: wird geladen …</p>
+  <div id="inhalt"></div>
+</div>
+<script>
+  const euro = new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR',maximumFractionDigits:0,minimumFractionDigits:0});
+  const zahl = new Intl.NumberFormat('de-DE');
+  const OFFEN = ['Neu','Kontaktiert','Angebot'];
+
+  function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+  async function laden(){
+    const inhalt = document.getElementById('inhalt');
+    try{
+      const r = await fetch('daten.json?t=' + Date.now(), {cache:'no-store'});
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
+      const liste = Array.isArray(d.status) ? d.status : [];
+      const n = x => Number(x) || 0;
+
+      let leads = 0, wert = 0, angebote = 0;
+      liste.forEach(e => {
+        if(OFFEN.includes(e.Status)){ leads += n(e.count_Name); wert += n(e.sum_Wert); }
+        if(e.Status === 'Angebot'){ angebote += n(e.count_Name); }
+      });
+
+      document.getElementById('stand').textContent = 'Stand der Daten: ' + (d.stand || 'unbekannt');
+
+      const max = Math.max(1, ...liste.map(e => n(e.sum_Wert)));
+      const balken = liste.map(e => `
+        <div class="row">
+          <div class="h"><b>${esc(e.Status)}</b><span>${zahl.format(n(e.count_Name))} Leads · ${euro.format(n(e.sum_Wert))}</span></div>
+          <div class="bar"><i style="width:${(n(e.sum_Wert)/max*100).toFixed(1)}%"></i></div>
+        </div>`).join('');
+
+      inhalt.innerHTML = `
+        <div class="k">
+          <div class="kk"><div class="l">Leads offen</div><div class="v">${zahl.format(leads)}</div></div>
+          <div class="kk"><div class="l">Wert offen</div><div class="v">${euro.format(wert)}</div></div>
+          <div class="kk"><div class="l">Angebote</div><div class="v">${zahl.format(angebote)}</div></div>
+        </div>
+        <h2>Leads je Status</h2>
+        ${balken || '<p>Keine Einträge in daten.json.</p>'}`;
+    }catch(err){
+      document.getElementById('stand').textContent = 'Stand der Daten: nicht verfügbar';
+      inhalt.innerHTML = '<div class="msg"><b>Die Zahlen konnten nicht geladen werden.</b><br>Die Datei daten.json fehlt, ist fehlerhaft oder die Seite wurde direkt vom Rechner geöffnet statt über die Webadresse. Bitte später erneut versuchen.</div>';
+    }
+  }
+  laden();
+</script>
+</body>
+</html>
